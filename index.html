@@ -53,6 +53,7 @@ details summary{cursor:pointer;color:var(--mut)}
         <select id="provider"><option value="gemini">Google Gemini (clé gratuite possible)</option><option value="claude">Anthropic Claude</option></select></div>
       <div><label>Modèle</label><input id="model" autocomplete="off" spellcheck="false"></div>
     </div>
+    <label>Modèle de secours (utilisé si le premier est surchargé, optionnel)</label><input id="fallback" autocomplete="off" spellcheck="false">
     <label>Clé API</label><input id="key" type="password" autocomplete="off" placeholder="collez votre clé ici">
     <div class="bar">
       <button id="saveKey">Enregistrer</button>
@@ -79,6 +80,7 @@ details summary{cursor:pointer;color:var(--mut)}
       <button id="gen">Générer un short</button>
       <button class="ghost" id="ideas">20 idées de sujets</button>
     </div>
+    <div id="info" class="small" style="margin-top:10px"></div>
     <div id="err"></div>
     <div id="ideasBox" style="margin-top:12px"></div>
   </section>
@@ -102,14 +104,15 @@ const store = {
   get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast('Stockage local indisponible'); } },
 };
-const DEFAULTS = { provider: 'gemini', keys: { gemini: '', claude: '' }, models: { gemini: 'gemini-2.5-flash', claude: 'claude-sonnet-5-5' } };
+const DEFAULTS = { provider: 'gemini', keys: { gemini: '', claude: '' }, models: { gemini: 'gemini-4-hydrogen', claude: 'claude-sonnet-5-5' }, fallbacks: { gemini: 'gemini-2.5-flash', claude: '' } };
 let cfg = Object.assign({}, DEFAULTS, store.get('sg_cfg', {}));
 cfg.keys = Object.assign({}, DEFAULTS.keys, cfg.keys);
 cfg.models = Object.assign({}, DEFAULTS.models, cfg.models);
+cfg.fallbacks = Object.assign({}, DEFAULTS.fallbacks, cfg.fallbacks);
 let current = null;
 
 function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => (t.style.display = 'none'), 2500); }
-function showKeyForm() { $('#provider').value = cfg.provider; $('#key').value = cfg.keys[cfg.provider]; $('#model').value = cfg.models[cfg.provider]; $('#listModels').style.display = cfg.provider === 'gemini' ? '' : 'none'; $('#modelList').style.display = 'none'; }
+function showKeyForm() { $('#provider').value = cfg.provider; $('#key').value = cfg.keys[cfg.provider]; $('#model').value = cfg.models[cfg.provider]; $('#fallback').value = cfg.fallbacks[cfg.provider]; $('#listModels').style.display = cfg.provider === 'gemini' ? '' : 'none'; $('#modelList').style.display = 'none'; }
 function copy(text) {
   const done = () => toast('Copié ✓');
   if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, () => fallback());
@@ -125,10 +128,9 @@ function explain(status, data, provider) {
   if (status === 401 || status === 403 || /api key/i.test(String(msg))) return 'Clé refusée : vérifiez-la (et qu\'elle est bien activée).';
   return ('Erreur ' + status + ' : ' + String(msg)).slice(0, 250);
 }
-async function callLLM(system, user, maxTokens) {
+async function callOnce(model, system, user, maxTokens) {
   const key = cfg.keys[cfg.provider];
   if (!key) throw new Error('Ajoutez d\'abord votre clé API (étape 1).');
-  const model = cfg.models[cfg.provider];
   let res;
   try {
     if (cfg.provider === 'gemini') {
@@ -147,7 +149,7 @@ async function callLLM(system, user, maxTokens) {
     throw new Error('Connexion impossible (réseau ou bloqueur de publicités ?).');
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(explain(res.status, data, cfg.provider));
+  if (!res.ok) { const err = new Error(explain(res.status, data, cfg.provider)); err.status = res.status; throw err; }
   if (cfg.provider === 'gemini') {
     const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
     const t = parts.filter((p) => !p.thought).map((p) => p.text || '').join('');
@@ -155,6 +157,34 @@ async function callLLM(system, user, maxTokens) {
     return t;
   }
   return (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const info = (m) => { $('#info').textContent = m || ''; };
+const overloaded = (e) => e && (e.status === 503 || e.status === 500 || e.status === 502 || e.status === 504 || e.status === 429);
+/** Réessaie si le modèle est surchargé (503), puis bascule sur le modèle de secours. */
+async function callLLM(system, user, maxTokens) {
+  const main = cfg.models[cfg.provider];
+  const backup = cfg.fallbacks[cfg.provider];
+  const chain = [main].concat(backup && backup !== main ? [backup] : []);
+  let lastErr;
+  for (let m = 0; m < chain.length; m++) {
+    const delays = m === 0 ? [3000, 8000] : [4000];
+    for (let i = 0; i <= delays.length; i++) {
+      try {
+        const out = await callOnce(chain[m], system, user, maxTokens);
+        callLLM.usedModel = chain[m];
+        info('');
+        return out;
+      } catch (e) {
+        lastErr = e;
+        if (!overloaded(e)) { info(''); throw e; }
+        if (i < delays.length) { info('Modèle ' + chain[m] + ' surchargé, nouvel essai dans ' + delays[i] / 1000 + ' s…'); await sleep(delays[i]); }
+      }
+    }
+    if (m < chain.length - 1) info('Modèle ' + chain[m] + ' toujours surchargé, essai avec ' + chain[m + 1] + '…');
+  }
+  info('');
+  throw new Error(lastErr.message + ' (réessayez dans quelques minutes)');
 }
 function extractJson(text) {
   const s = String(text); const a = s.indexOf('{'); const b = s.lastIndexOf('}');
@@ -224,13 +254,13 @@ function render(r) {
   box.append(block('Description', r.description));
   box.append(block('Hashtags', hashtagLine(r)));
   const w = words(fullNarration(r));
-  $('#meta').textContent = w + ' mots ≈ ' + Math.round(w / 2.5) + ' s';
+  $('#meta').textContent = w + ' mots ≈ ' + Math.round(w / 2.5) + ' s' + (callLLM.usedModel ? ' · ' + callLLM.usedModel : '');
   $('#resCard').style.display = '';
   $('#resCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 async function run(btn, fn) {
-  $('#err').textContent = '';
+  $('#err').textContent = ''; info('');
   btn.disabled = true; const old = btn.textContent; btn.textContent = 'Un instant…';
   try { await fn(); } catch (e) { $('#err').textContent = '⚠️ ' + e.message; } finally { btn.disabled = false; btn.textContent = old; }
 }
@@ -278,7 +308,7 @@ $('#provider').addEventListener('change', () => { cfg.provider = $('#provider').
 $('#saveKey').addEventListener('click', () => {
   const k = $('#key').value.trim();
   if (/\s/.test(k)) return toast('La clé ne doit pas contenir d\'espace');
-  cfg.provider = $('#provider').value; cfg.keys[cfg.provider] = k; cfg.models[cfg.provider] = $('#model').value.trim() || DEFAULTS.models[cfg.provider];
+  cfg.provider = $('#provider').value; cfg.keys[cfg.provider] = k; cfg.models[cfg.provider] = $('#model').value.trim() || DEFAULTS.models[cfg.provider]; cfg.fallbacks[cfg.provider] = $('#fallback').value.trim();
   store.set('sg_cfg', cfg); toast('Enregistré ✓');
 });
 $('#clearKey').addEventListener('click', () => { cfg.keys[$('#provider').value] = ''; store.set('sg_cfg', cfg); $('#key').value = ''; toast('Clé effacée'); });
