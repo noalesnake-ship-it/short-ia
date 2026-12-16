@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://generativelanguage.googleapis.com https://api.anthropic.com; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Générateur de shorts</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://generativelanguage.googleapis.com data:; media-src blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Générateur de shorts vidéo IA</title>
 <style>
 :root{--bg:#0b1220;--card:#121a2b;--line:#23304a;--txt:#e8eefc;--mut:#93a3c4;--mint:#6ee7b7;--bad:#fb7185;--warn:#fbbf24}
 *{box-sizing:border-box}
@@ -20,7 +20,7 @@ input,select,textarea{width:100%;background:#0d1526;color:var(--txt);border:1px 
 textarea{min-height:70px;resize:vertical}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 @media(max-width:560px){.row{grid-template-columns:1fr}}
-button{background:var(--mint);color:#05241a;border:0;border-radius:10px;padding:10px 14px;font-weight:700;cursor:pointer;font:inherit;font-weight:700}
+button{background:var(--mint);color:#05241a;border:0;border-radius:10px;padding:10px 14px;cursor:pointer;font:inherit;font-weight:700}
 button.ghost{background:transparent;color:var(--txt);border:1px solid var(--line)}
 button.small{padding:4px 10px;font-size:13px}
 button:disabled{opacity:.5;cursor:wait}
@@ -32,69 +32,67 @@ button:disabled{opacity:.5;cursor:wait}
 .head b{color:var(--mint)}
 .txt{white-space:pre-wrap;word-break:break-word}
 .vis{color:var(--mut);font-style:italic}
-.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;border:1px solid var(--line);color:var(--mut)}
-.chips{display:flex;flex-wrap:wrap;gap:6px}
-.chip{background:#0d1526;border:1px solid var(--line);border-radius:99px;padding:5px 11px;color:var(--txt);cursor:pointer;font-size:13px;font-weight:400}
-.chip:hover{border-color:var(--mint)}
+.warn{border:1px solid var(--warn);color:var(--warn);border-radius:10px;padding:8px 10px;font-size:13px;margin-top:10px}
 #err{color:var(--bad);margin-top:10px}
+video{width:100%;max-width:300px;aspect-ratio:9/16;background:#000;border-radius:10px;display:block}
+.clips{display:flex;flex-wrap:wrap;gap:14px}
+.clip{flex:1 1 220px;max-width:300px}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#0d1526;border:1px solid var(--mint);padding:9px 14px;border-radius:10px;display:none}
-details summary{cursor:pointer;color:var(--mut)}
+details summary{cursor:pointer;color:var(--mut);margin:8px 0}
 </style>
 </head>
 <body>
 <main>
-  <h1>Générateur de shorts</h1>
-  <p class="sub">Tapez un thème : vous obtenez le script par scènes, le titre, la description et les hashtags, prêts à copier. Rien n'est publié.</p>
+  <h1>Générateur de shorts vidéo IA</h1>
+  <p class="sub">Tapez un thème : l'IA écrit le script puis <b>génère la vidéo verticale</b> (image + voix), à télécharger en MP4. Rien n'est publié automatiquement.</p>
 
   <section class="card">
-    <h2><span class="num">1</span> Votre clé API</h2>
+    <h2><span class="num">1</span> Votre clé Gemini</h2>
+    <label>Clé API (Google AI Studio)</label><input id="key" type="password" autocomplete="off" placeholder="collez votre clé ici">
     <div class="row">
-      <div><label>Fournisseur d'IA</label>
-        <select id="provider"><option value="gemini">Google Gemini (clé gratuite possible)</option><option value="claude">Anthropic Claude</option></select></div>
-      <div><label>Modèle</label><input id="model" autocomplete="off" spellcheck="false"></div>
+      <div><label>Modèle pour le script</label><input id="model" autocomplete="off" spellcheck="false"></div>
+      <div><label>Modèle de secours (si surchargé)</label><input id="fallback" autocomplete="off" spellcheck="false"></div>
     </div>
-    <label>Modèle de secours (utilisé si le premier est surchargé, optionnel)</label><input id="fallback" autocomplete="off" spellcheck="false">
-    <label>Clé API</label><input id="key" type="password" autocomplete="off" placeholder="collez votre clé ici">
-    <div class="bar">
-      <button id="saveKey">Enregistrer</button>
-      <button class="ghost" id="listModels">Lister les modèles Gemini</button>
-      <button class="ghost" id="clearKey">Effacer la clé</button>
-    </div>
+    <label>Modèle vidéo</label><input id="vmodel" autocomplete="off" spellcheck="false">
+    <div class="bar"><button id="saveKey">Enregistrer</button><button class="ghost" id="listModels">Lister les modèles</button><button class="ghost" id="clearKey">Effacer la clé</button></div>
     <select id="modelList" style="display:none;margin-top:10px"></select>
-    <p class="small">La clé reste dans ce navigateur (stockage local) et n'est envoyée qu'à Google ou Anthropic. Ne l'enregistrez pas sur un ordinateur partagé.</p>
+    <div class="warn">⚠️ La génération vidéo est <b>payante</b> : Google ne propose pas de palier gratuit pour ce modèle, il faut activer la facturation sur votre compte Gemini API. Le prix est de l'ordre de 0,10 $ par seconde de vidéo (estimation, à vérifier sur la page des tarifs de Google).</div>
+    <p class="small">La clé reste dans ce navigateur (stockage local) et n'est envoyée qu'à Google. Ne l'enregistrez pas sur un ordinateur partagé.</p>
   </section>
 
   <section class="card">
     <h2><span class="num">2</span> Votre short</h2>
     <label>Thème (laissez vide pour qu'on vous surprenne)</label>
-    <textarea id="theme" placeholder="Ex : pourquoi les poulpes ont trois cœurs"></textarea>
+    <textarea id="theme" placeholder="Ex : pourquoi les chats ont peur de tout"></textarea>
     <div class="row">
       <div><label>Niche / ligne éditoriale</label><input id="niche" value="Faits surprenants et culture générale"></div>
-      <div><label>Ton</label><input id="tone" value="dynamique, accrocheur, clair, sans jargon"></div>
+      <div><label>Style visuel</label><input id="style" value="cinématique, réaliste, lumière douce"></div>
     </div>
     <div class="row">
-      <div><label>Langue de la narration</label><input id="language" value="français"></div>
-      <div><label>Durée visée</label><select id="duration"><option value="30">30 secondes</option><option value="45" selected>45 secondes</option><option value="60">60 secondes</option></select></div>
+      <div><label>Langue de la voix</label><input id="language" value="français"></div>
+      <div><label>Longueur de la vidéo</label>
+        <select id="clips"><option value="1" selected>1 clip (~8-10 s) — test, le moins cher</option><option value="2">2 clips (~15-20 s)</option><option value="3">3 clips (~25-30 s)</option><option value="4">4 clips (~35-40 s)</option></select></div>
     </div>
     <div class="bar">
-      <button id="gen">Générer un short</button>
-      <button class="ghost" id="ideas">20 idées de sujets</button>
+      <button id="makeVideo">🎬 Créer la vidéo</button>
+      <button class="ghost" id="scriptOnly">Voir le script seulement (gratuit)</button>
     </div>
     <div id="info" class="small" style="margin-top:10px"></div>
     <div id="err"></div>
-    <div id="ideasBox" style="margin-top:12px"></div>
   </section>
 
   <section class="card" id="resCard" style="display:none">
-    <h2>🎬 Résultat <span class="pill" id="meta"></span></h2>
+    <h2>🎞️ Résultat <span class="small" id="meta"></span></h2>
+    <div id="clipsBox" class="clips"></div>
+    <div id="clipNote" class="small" style="margin-top:8px"></div>
     <div id="res"></div>
-    <div class="bar"><button id="copyAll">Tout copier</button><button class="ghost" id="dl">Télécharger .txt</button></div>
+    <div class="bar"><button class="ghost" id="copyAll">Copier titre + description + hashtags</button></div>
   </section>
 
   <section class="card">
-    <h2>🕘 Historique <span class="small">(sur cet appareil)</span></h2>
-    <div id="hist" class="small">Aucun short pour l'instant.</div>
-    <div class="bar"><button class="ghost small" id="clearHist">Vider l'historique</button></div>
+    <h2>🕘 Historique des scripts <span class="small">(sur cet appareil)</span></h2>
+    <div id="hist" class="small">Aucun script pour l'instant.</div>
+    <div class="bar"><button class="ghost small" id="clearHist">Vider</button></div>
   </section>
 </main>
 <div id="toast"></div>
@@ -104,87 +102,70 @@ const store = {
   get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast('Stockage local indisponible'); } },
 };
-const DEFAULTS = { provider: 'gemini', keys: { gemini: '', claude: '' }, models: { gemini: 'gemini-4-hydrogen', claude: 'claude-sonnet-5-5' }, fallbacks: { gemini: 'gemini-2.5-flash', claude: '' } };
-let cfg = Object.assign({}, DEFAULTS, store.get('sg_cfg', {}));
-cfg.keys = Object.assign({}, DEFAULTS.keys, cfg.keys);
-cfg.models = Object.assign({}, DEFAULTS.models, cfg.models);
-cfg.fallbacks = Object.assign({}, DEFAULTS.fallbacks, cfg.fallbacks);
-let current = null;
-
+const DEFAULTS = { key: '', model: 'gemini-4-hydrogen', fallback: 'gemini-2.5-flash', vmodel: 'gemini-omni-1.1-flash' };
+const cfg = Object.assign({}, DEFAULTS, store.get('sg2_cfg', {}));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => (t.style.display = 'none'), 2500); }
-function showKeyForm() { $('#provider').value = cfg.provider; $('#key').value = cfg.keys[cfg.provider]; $('#model').value = cfg.models[cfg.provider]; $('#fallback').value = cfg.fallbacks[cfg.provider]; $('#listModels').style.display = cfg.provider === 'gemini' ? '' : 'none'; $('#modelList').style.display = 'none'; }
+const info = (m) => { $('#info').textContent = m || ''; };
 function copy(text) {
   const done = () => toast('Copié ✓');
-  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, () => fallback());
-  else fallback();
-  function fallback() { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e) { toast('Copie impossible'); } ta.remove(); }
+  const fallback = () => { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e) { toast('Copie impossible'); } ta.remove(); };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
 }
+function showCfg() { $('#key').value = cfg.key; $('#model').value = cfg.model; $('#fallback').value = cfg.fallback; $('#vmodel').value = cfg.vmodel; }
 
-// ---------- Appel IA ----------
-function explain(status, data, provider) {
-  const msg = (data && ((data.error && (data.error.message || data.error)) || data.message)) || '';
+// ---------- Appels Gemini ----------
+const BASE = 'https://generativelanguage.googleapis.com/v1beta/';
+function explain(status, data, kind) {
+  const msg = String((data && ((data.error && (data.error.message || data.error)) || data.message)) || '');
+  if (kind === 'video' && (status === 403 || status === 429 || status === 400) && /billing|paid|free tier|quota|exceeded|not available|permission/i.test(msg))
+    return 'Génération vidéo refusée : ce modèle demande un compte Gemini API avec facturation activée (pas de palier gratuit), ou le quota est atteint. Détail Google : ' + msg.slice(0, 200);
   if (status === 429) return 'Quota atteint : attendez une minute puis réessayez.';
-  if (status === 404) return 'Modèle introuvable : changez le nom du modèle' + (provider === 'gemini' ? ' (bouton « Lister les modèles »).' : '.');
-  if (status === 401 || status === 403 || /api key/i.test(String(msg))) return 'Clé refusée : vérifiez-la (et qu\'elle est bien activée).';
-  return ('Erreur ' + status + ' : ' + String(msg)).slice(0, 250);
+  if (status === 404) return 'Modèle introuvable : changez le nom du modèle (bouton « Lister les modèles »).';
+  if (status === 401 || status === 403 || /api key/i.test(msg)) return 'Clé refusée : vérifiez-la (et qu\'elle est bien activée). ' + msg.slice(0, 120);
+  return ('Erreur ' + status + ' : ' + msg).slice(0, 300);
 }
-async function callOnce(model, system, user, maxTokens) {
-  const key = cfg.keys[cfg.provider];
-  if (!key) throw new Error('Ajoutez d\'abord votre clé API (étape 1).');
+async function post(path, body, kind, timeoutMs) {
+  if (!cfg.key) throw new Error('Ajoutez d\'abord votre clé API (étape 1).');
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), timeoutMs || 120000);
   let res;
   try {
-    if (cfg.provider === 'gemini') {
-      res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key), {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: { responseMimeType: 'application/json', temperature: 1, maxOutputTokens: 8192 } }),
-      });
-    } else {
-      res = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-        body: JSON.stringify({ model: model, max_tokens: maxTokens, system: system, messages: [{ role: 'user', content: user }] }),
-      });
-    }
+    res = await fetch(BASE + path + '?key=' + encodeURIComponent(cfg.key), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal });
   } catch (e) {
-    throw new Error('Connexion impossible (réseau ou bloqueur de publicités ?).');
+    clearTimeout(timer);
+    throw new Error(e.name === 'AbortError' ? 'Délai dépassé : Google n\'a pas répondu à temps.' : 'Connexion impossible (réseau ou bloqueur de publicités ?).');
   }
+  clearTimeout(timer);
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) { const err = new Error(explain(res.status, data, cfg.provider)); err.status = res.status; throw err; }
-  if (cfg.provider === 'gemini') {
-    const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
-    const t = parts.filter((p) => !p.thought).map((p) => p.text || '').join('');
-    if (!t) throw new Error('Réponse vide du modèle (contenu bloqué ou modèle inadapté). Réessayez.');
-    return t;
-  }
-  return (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+  if (!res.ok) { const err = new Error(explain(res.status, data, kind)); err.status = res.status; err.raw = data; throw err; }
+  return data;
 }
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const info = (m) => { $('#info').textContent = m || ''; };
-const overloaded = (e) => e && (e.status === 503 || e.status === 500 || e.status === 502 || e.status === 504 || e.status === 429);
-/** Réessaie si le modèle est surchargé (503), puis bascule sur le modèle de secours. */
-async function callLLM(system, user, maxTokens) {
-  const main = cfg.models[cfg.provider];
-  const backup = cfg.fallbacks[cfg.provider];
-  const chain = [main].concat(backup && backup !== main ? [backup] : []);
-  let lastErr;
+const overloaded = (e) => e && [429, 500, 502, 503, 504].indexOf(e.status) >= 0 && !/facturation/.test(e.message);
+
+/** Script : réessaie si le modèle est surchargé (503), puis bascule sur le modèle de secours. */
+async function textCall(system, user) {
+  const chain = [cfg.model].concat(cfg.fallback && cfg.fallback !== cfg.model ? [cfg.fallback] : []);
+  let last;
   for (let m = 0; m < chain.length; m++) {
     const delays = m === 0 ? [3000, 8000] : [4000];
     for (let i = 0; i <= delays.length; i++) {
       try {
-        const out = await callOnce(chain[m], system, user, maxTokens);
-        callLLM.usedModel = chain[m];
-        info('');
-        return out;
+        const data = await post('models/' + encodeURIComponent(chain[m]) + ':generateContent', {
+          systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }],
+          generationConfig: { responseMimeType: 'application/json', temperature: 1, maxOutputTokens: 8192 },
+        }, 'text');
+        const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+        const t = parts.filter((p) => !p.thought).map((p) => p.text || '').join('');
+        if (!t) throw new Error('Réponse vide du modèle. Réessayez.');
+        info(''); return t;
       } catch (e) {
-        lastErr = e;
-        if (!overloaded(e)) { info(''); throw e; }
+        last = e; if (!overloaded(e)) { info(''); throw e; }
         if (i < delays.length) { info('Modèle ' + chain[m] + ' surchargé, nouvel essai dans ' + delays[i] / 1000 + ' s…'); await sleep(delays[i]); }
       }
     }
     if (m < chain.length - 1) info('Modèle ' + chain[m] + ' toujours surchargé, essai avec ' + chain[m + 1] + '…');
   }
-  info('');
-  throw new Error(lastErr.message + ' (réessayez dans quelques minutes)');
+  info(''); throw new Error(last.message + ' (réessayez dans quelques minutes)');
 }
 function extractJson(text) {
   const s = String(text); const a = s.indexOf('{'); const b = s.lastIndexOf('}');
@@ -192,41 +173,106 @@ function extractJson(text) {
   try { return JSON.parse(s.slice(a, b + 1)); } catch (e) { throw new Error('Réponse mal formée : réessayez.'); }
 }
 
-// ---------- Génération ----------
+// ---------- Script ----------
 const words = (s) => (String(s).trim().match(/\S+/g) || []).length;
-function buildPrompt() {
-  const dur = Number($('#duration').value);
-  const target = Math.round(dur * 2.5);
-  const recent = (store.get('sg_hist', [])).slice(0, 40).map((h) => h.result.topic).filter(Boolean);
+function buildPrompt(n) {
   const theme = $('#theme').value.trim();
+  const recent = store.get('sg2_hist', []).slice(0, 40).map((h) => h.result.topic).filter(Boolean);
   const system = 'Tu écris des shorts verticaux (YouTube Shorts / TikTok / Reels). Réponds UNIQUEMENT par un objet JSON valide, sans texte autour.';
   const user =
-    'Niche : ' + $('#niche').value + '\nLangue de la narration : ' + $('#language').value + '\nTon : ' + $('#tone').value + '\nDurée visée : ' + dur + ' secondes (environ ' + target + ' mots de narration au total)\n' +
+    'Niche : ' + $('#niche').value + '\nLangue de la voix : ' + $('#language').value + '\nStyle visuel : ' + $('#style').value + '\n' +
     (theme ? 'Thème demandé : ' + theme + '\n' : 'Thème : choisis toi-même un sujet original dans la niche.\n') +
     '\nSujets déjà traités (ne PAS répéter) :\n' + (recent.map((t) => '- ' + t).join('\n') || '(aucun)') + '\n\n' +
-    'Règles de fond : uniquement des faits que tu sais exacts. Si un chiffre est incertain, ne l\'invente pas. Pas de conseil médical/financier/juridique présenté comme certain.\n\n' +
+    'Règles : uniquement des faits que tu sais exacts, sans chiffre incertain. Pas de conseil médical/financier/juridique présenté comme certain.\n\n' +
+    'Écris EXACTEMENT ' + n + ' scène(s). Chaque scène = un clip vidéo d\'environ 8 secondes : narration de 20 mots maximum, dite par une voix off.\n' +
+    'La 1re scène est un hook (question ou promesse)' + (n > 1 ? ', la dernière invite à commenter.' : '.') + '\n' +
     'Format JSON :\n{"topic":"sujet en 6 mots max","title":"titre accrocheur, 80 caractères max, sans hashtag",' +
-    '"scenes":[{"narration":"texte parlé de la scène","visual":"description visuelle EN ANGLAIS pour un générateur d\'images, style cohérent, vertical, sans texte ni personnage réel"}],' +
-    '"description":"2-3 phrases + une question pour déclencher les commentaires","hashtags":["5 maximum, sans #"]}\n' +
-    'Entre 5 et 7 scènes. La 1re scène est un hook (question ou promesse). La dernière invite à commenter ou à s\'abonner.';
+    '"scenes":[{"narration":"texte dit par la voix off","visual":"ce qu\'on voit à l\'écran, EN ANGLAIS, concret, sans texte affiché ni personnage réel connu"}],' +
+    '"description":"2-3 phrases + une question pour déclencher les commentaires","hashtags":["5 maximum, sans #"]}';
   return { system, user };
 }
-function normalize(raw) {
+function normalize(raw, n) {
   if (!raw || !Array.isArray(raw.scenes)) throw new Error('Résultat incomplet : réessayez.');
-  const scenes = raw.scenes.slice(0, 10).map((s) => ({ narration: String((s && s.narration) || '').trim(), visual: String((s && s.visual) || '').trim() })).filter((s) => s.narration);
-  if (scenes.length < 3) throw new Error('Résultat incomplet : réessayez.');
+  const scenes = raw.scenes.slice(0, n).map((s) => ({ narration: String((s && s.narration) || '').trim(), visual: String((s && s.visual) || '').trim() })).filter((s) => s.narration && s.visual);
+  if (scenes.length < 1) throw new Error('Résultat incomplet : réessayez.');
   return {
     topic: String(raw.topic || '').slice(0, 80), title: String(raw.title || 'Sans titre').slice(0, 100), scenes,
     description: String(raw.description || ''),
     hashtags: (Array.isArray(raw.hashtags) ? raw.hashtags : []).map((h) => String(h).replace(/[^\p{L}\p{N}_]/gu, '')).filter(Boolean).slice(0, 8),
   };
 }
-const fullNarration = (r) => r.scenes.map((s) => s.narration).join(' ');
 const hashtagLine = (r) => r.hashtags.map((h) => '#' + h).join(' ');
-function asText(r) {
-  return r.title + '\n\n' + r.scenes.map((s, i) => 'Scène ' + (i + 1) + '\nNarration : ' + s.narration + '\nVisuel : ' + s.visual).join('\n\n') + '\n\nDescription :\n' + r.description + '\n\n' + hashtagLine(r) + '\n';
+async function makeScript() {
+  const n = Number($('#clips').value);
+  const p = buildPrompt(n);
+  const r = normalize(extractJson(await textCall(p.system, p.user)), n);
+  const hist = store.get('sg2_hist', []); hist.unshift({ id: Date.now(), ts: new Date().toISOString(), result: r });
+  store.set('sg2_hist', hist.slice(0, 30)); renderHist();
+  return r;
 }
 
+// ---------- Vidéo (Gemini Omni : /interactions, 9:16, voix incluse) ----------
+function findVideo(o, depth) {
+  if (!o || typeof o !== 'object' || (depth || 0) > 8) return null;
+  if (typeof o.mime_type === 'string' && /^video\//.test(o.mime_type) && typeof o.data === 'string' && o.data.length > 100) return o;
+  for (const k in o) { const r = findVideo(o[k], (depth || 0) + 1); if (r) return r; }
+  return null;
+}
+function clipPrompt(r, i) {
+  const s = r.scenes[i];
+  const voice = 'A narrator speaks clearly in ' + $('#language').value + ' and says exactly: "' + s.narration + '".';
+  const look = 'Vertical 9:16 video. Visual style: ' + $('#style').value + '. No subtitles, no on-screen text.';
+  if (i === 0) return look + ' ' + s.visual + ' ' + voice;
+  return 'Continue the same video seamlessly, same visual style and same narrator voice. Next scene: ' + s.visual + ' ' + voice;
+}
+async function omni(body) {
+  for (let i = 0; i < 3; i++) {
+    try { return await post('interactions', body, 'video', 10 * 60 * 1000); }
+    catch (e) { if (!(e.status === 503 || e.status === 500) || i === 2) throw e; info('Google est surchargé, nouvel essai dans ' + (4 * (i + 1)) + ' s…'); await sleep(4000 * (i + 1)); }
+  }
+}
+let clipUrls = [];
+function resetClips() { clipUrls.forEach((u) => URL.revokeObjectURL(u)); clipUrls = []; $('#clipsBox').textContent = ''; $('#clipNote').textContent = ''; }
+function addClip(blob, label, final) {
+  const url = URL.createObjectURL(blob); clipUrls.push(url);
+  const d = document.createElement('div'); d.className = 'clip';
+  const v = document.createElement('video'); v.src = url; v.controls = true; v.playsInline = true; v.preload = 'metadata';
+  const cap = document.createElement('div'); cap.className = 'small'; cap.textContent = label;
+  v.addEventListener('loadedmetadata', () => { cap.textContent = label + ' · ' + v.duration.toFixed(1) + ' s'; });
+  const a = document.createElement('a'); a.href = url; a.download = slug(window.__cur ? window.__cur.topic : 'short') + (final ? '' : '-etape') + '.mp4';
+  const b = document.createElement('button'); b.className = 'small'; b.style.marginTop = '6px'; b.textContent = 'Télécharger MP4'; a.append(b);
+  d.append(v, cap, a); $('#clipsBox').append(d);
+}
+const slug = (t) => String(t || 'short').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'short';
+
+async function makeVideoFrom(r) {
+  const rf = { type: 'video', aspect_ratio: '9:16', resolution: '720p' };
+  let prevId = null; const n = r.scenes.length;
+  for (let i = 0; i < n; i++) {
+    info('Clip ' + (i + 1) + '/' + n + ' : génération en cours… (comptez 1 à 3 minutes par clip, ne fermez pas la page)');
+    const body = { model: cfg.vmodel, input: clipPrompt(r, i), response_format: rf };
+    if (prevId) body.previous_interaction_id = prevId;
+    let data;
+    try { data = await omni(body); }
+    catch (e) {
+      if (prevId && e.status === 400) { delete body.response_format; data = await omni(body); } // certaines extensions refusent response_format
+      else throw e;
+    }
+    if (data.status && data.status !== 'completed') throw new Error('Génération non terminée (statut : ' + data.status + ').');
+    const v = findVideo(data);
+    if (!v) throw new Error('Google n\'a renvoyé aucune vidéo (contenu refusé par les filtres de sécurité ?). Essayez un autre thème.');
+    const blob = await (await fetch('data:' + v.mime_type + ';base64,' + v.data)).blob();
+    prevId = data.id || null;
+    if (i > 0 && !prevId) throw new Error('Pas d\'identifiant pour enchaîner le clip suivant.');
+    const last = i === n - 1;
+    addClip(blob, last ? (n > 1 ? 'Dernière version (devrait contenir toute la séquence)' : 'Votre vidéo') : 'Étape ' + (i + 1), last);
+    $('#resCard').style.display = '';
+    if (!last && !data.id) break;
+  }
+  if (n > 1) $('#clipNote').textContent = 'Si la dernière vidéo est plus courte que l\'étape précédente, elle ne contient que la suite : téléchargez alors chaque étape.';
+}
+
+// ---------- Rendu du script ----------
 function block(label, text, cls) {
   const d = document.createElement('div'); d.className = 'block';
   const h = document.createElement('div'); h.className = 'head';
@@ -234,109 +280,71 @@ function block(label, text, cls) {
   const btn = document.createElement('button'); btn.className = 'ghost small'; btn.textContent = 'Copier'; btn.addEventListener('click', () => copy(text));
   h.append(b, btn);
   const p = document.createElement('div'); p.className = 'txt ' + (cls || ''); p.textContent = text;
-  d.append(h, p);
-  return d;
+  d.append(h, p); return d;
 }
-function render(r) {
-  current = r;
+function renderScript(r) {
+  window.__cur = r;
   const box = $('#res'); box.textContent = '';
-  box.append(block('Titre', r.title));
-  r.scenes.forEach((s, i) => {
-    const d = block('Scène ' + (i + 1), s.narration);
-    if (s.visual) {
-      const v = document.createElement('div'); v.className = 'txt vis small'; v.textContent = 'Visuel : ' + s.visual;
-      const c = document.createElement('button'); c.className = 'ghost small'; c.style.marginTop = '4px'; c.textContent = 'Copier le visuel'; c.addEventListener('click', () => copy(s.visual));
-      d.append(v, c);
-    }
-    box.append(d);
-  });
-  box.append(block('Narration complète', fullNarration(r)));
-  box.append(block('Description', r.description));
-  box.append(block('Hashtags', hashtagLine(r)));
-  const w = words(fullNarration(r));
-  $('#meta').textContent = w + ' mots ≈ ' + Math.round(w / 2.5) + ' s' + (callLLM.usedModel ? ' · ' + callLLM.usedModel : '');
+  box.append(block('Titre', r.title), block('Description', r.description), block('Hashtags', hashtagLine(r)));
+  const det = document.createElement('details'); const sum = document.createElement('summary'); sum.textContent = 'Script (' + r.scenes.length + ' scène' + (r.scenes.length > 1 ? 's' : '') + ', ' + words(r.scenes.map((s) => s.narration).join(' ')) + ' mots)';
+  det.append(sum);
+  r.scenes.forEach((s, i) => { det.append(block('Scène ' + (i + 1), s.narration)); const v = document.createElement('div'); v.className = 'txt vis small'; v.textContent = 'Image : ' + s.visual; det.lastChild.append(v); });
+  box.append(det);
   $('#resCard').style.display = '';
-  $('#resCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
-
-async function run(btn, fn) {
-  $('#err').textContent = ''; info('');
-  btn.disabled = true; const old = btn.textContent; btn.textContent = 'Un instant…';
-  try { await fn(); } catch (e) { $('#err').textContent = '⚠️ ' + e.message; } finally { btn.disabled = false; btn.textContent = old; }
-}
-
-$('#gen').addEventListener('click', (e) => run(e.target, async () => {
-  const p = buildPrompt();
-  const r = normalize(extractJson(await callLLM(p.system, p.user, 2500)));
-  render(r);
-  const hist = store.get('sg_hist', []); hist.unshift({ id: Date.now(), ts: new Date().toISOString(), result: r });
-  store.set('sg_hist', hist.slice(0, 30)); renderHist();
-}));
-$('#ideas').addEventListener('click', (e) => run(e.target, async () => {
-  const recent = store.get('sg_hist', []).slice(0, 40).map((h) => h.result.topic).filter(Boolean);
-  const out = extractJson(await callLLM('Tu proposes des idées de shorts. Réponds UNIQUEMENT par un objet JSON valide.',
-    'Niche : ' + $('#niche').value + '\nLangue : ' + $('#language').value + '\nDéjà traités (à éviter) : ' + (recent.join(' ; ') || 'aucun') + '\nDonne 20 sujets précis, variés et accrocheurs (une phrase courte chacun, uniquement des faits vérifiables).\nFormat : {"ideas":["..."]}', 1500));
-  const list = (Array.isArray(out.ideas) ? out.ideas : []).map((x) => String(x).slice(0, 140)).filter(Boolean).slice(0, 20);
-  if (!list.length) throw new Error('Aucune idée reçue : réessayez.');
-  const box = $('#ideasBox'); box.textContent = '';
-  const chips = document.createElement('div'); chips.className = 'chips';
-  list.forEach((t) => { const c = document.createElement('button'); c.className = 'chip'; c.textContent = t; c.addEventListener('click', () => { $('#theme').value = t; window.scrollTo({ top: 0, behavior: 'smooth' }); toast('Thème choisi'); }); chips.append(c); });
-  const hint = document.createElement('div'); hint.className = 'small'; hint.textContent = 'Touchez une idée pour la mettre dans le thème :';
-  box.append(hint, chips);
-}));
-
-// ---------- Historique ----------
 function renderHist() {
-  const hist = store.get('sg_hist', []); const box = $('#hist'); box.textContent = '';
-  if (!hist.length) { box.textContent = 'Aucun short pour l\'instant.'; return; }
+  const hist = store.get('sg2_hist', []); const box = $('#hist'); box.textContent = '';
+  if (!hist.length) { box.textContent = 'Aucun script pour l\'instant.'; return; }
   hist.forEach((h) => {
     const row = document.createElement('div'); row.className = 'block';
     const head = document.createElement('div'); head.className = 'head';
     const t = document.createElement('span'); t.textContent = h.result.title;
-    const bar = document.createElement('span');
-    const open = document.createElement('button'); open.className = 'ghost small'; open.textContent = 'Ouvrir'; open.addEventListener('click', () => render(h.result));
-    const del = document.createElement('button'); del.className = 'ghost small'; del.style.marginLeft = '6px'; del.textContent = '✕'; del.setAttribute('aria-label', 'Supprimer'); del.addEventListener('click', () => { store.set('sg_hist', store.get('sg_hist', []).filter((x) => x.id !== h.id)); renderHist(); });
-    bar.append(open, del); head.append(t, bar);
+    const open = document.createElement('button'); open.className = 'ghost small'; open.textContent = 'Ouvrir'; open.addEventListener('click', () => { resetClips(); renderScript(h.result); });
+    head.append(t, open);
     const d = document.createElement('div'); d.className = 'small'; d.textContent = new Date(h.ts).toLocaleString();
     row.append(head, d); box.append(row);
   });
 }
-$('#clearHist').addEventListener('click', () => { if (confirm('Vider tout l\'historique ?')) { store.set('sg_hist', []); renderHist(); } });
 
-// ---------- Clé / modèle ----------
-$('#provider').addEventListener('change', () => { cfg.provider = $('#provider').value; store.set('sg_cfg', cfg); showKeyForm(); });
+// ---------- Actions ----------
+async function run(btn, fn) {
+  $('#err').textContent = ''; info('');
+  const all = document.querySelectorAll('button'); const old = btn.textContent;
+  all.forEach((b) => (b.disabled = true)); btn.textContent = 'Un instant…';
+  try { await fn(); } catch (e) { $('#err').textContent = '⚠️ ' + e.message; info(''); } finally { all.forEach((b) => (b.disabled = false)); btn.textContent = old; }
+}
+$('#scriptOnly').addEventListener('click', (e) => run(e.target, async () => { resetClips(); renderScript(await makeScript()); $('#meta').textContent = 'script seul'; }));
+$('#makeVideo').addEventListener('click', (e) => run(e.target, async () => {
+  const n = Number($('#clips').value);
+  if (!confirm('La génération vidéo est PAYANTE (de l\'ordre de 0,10 $ par seconde, soit environ ' + (n * 0.9).toFixed(2).replace('.', ',') + ' $ pour ' + n + ' clip' + (n > 1 ? 's' : '') + ', estimation). Continuer ?')) return;
+  resetClips();
+  const r = await makeScript(); renderScript(r); $('#meta').textContent = 'génération vidéo…';
+  await makeVideoFrom(r);
+  info(''); $('#meta').textContent = '✓ terminé';
+}));
+$('#copyAll').addEventListener('click', () => window.__cur && copy(window.__cur.title + '\n\n' + window.__cur.description + '\n\n' + hashtagLine(window.__cur)));
+$('#clearHist').addEventListener('click', () => { if (confirm('Vider l\'historique ?')) { store.set('sg2_hist', []); renderHist(); } });
+
+// ---------- Clé / modèles ----------
 $('#saveKey').addEventListener('click', () => {
-  const k = $('#key').value.trim();
-  if (/\s/.test(k)) return toast('La clé ne doit pas contenir d\'espace');
-  cfg.provider = $('#provider').value; cfg.keys[cfg.provider] = k; cfg.models[cfg.provider] = $('#model').value.trim() || DEFAULTS.models[cfg.provider]; cfg.fallbacks[cfg.provider] = $('#fallback').value.trim();
-  store.set('sg_cfg', cfg); toast('Enregistré ✓');
+  const k = $('#key').value.trim(); if (/\s/.test(k)) return toast('La clé ne doit pas contenir d\'espace');
+  cfg.key = k; cfg.model = $('#model').value.trim() || DEFAULTS.model; cfg.fallback = $('#fallback').value.trim(); cfg.vmodel = $('#vmodel').value.trim() || DEFAULTS.vmodel;
+  store.set('sg2_cfg', cfg); toast('Enregistré ✓');
 });
-$('#clearKey').addEventListener('click', () => { cfg.keys[$('#provider').value] = ''; store.set('sg_cfg', cfg); $('#key').value = ''; toast('Clé effacée'); });
+$('#clearKey').addEventListener('click', () => { cfg.key = ''; store.set('sg2_cfg', cfg); $('#key').value = ''; toast('Clé effacée'); });
 $('#listModels').addEventListener('click', (e) => run(e.target, async () => {
-  const key = $('#key').value.trim() || cfg.keys.gemini;
-  if (!key) throw new Error('Collez d\'abord votre clé Gemini.');
-  let res; try { res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=' + encodeURIComponent(key)); } catch (e2) { throw new Error('Connexion impossible.'); }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(explain(res.status, data, 'gemini'));
-  const names = (data.models || []).filter((m) => (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0).map((m) => String(m.name).replace(/^models\//, '')).filter((n) => /^gemini-/.test(n) && !/(tts|image|live|embedding|audio|transcribe|translate|omni)/.test(n));
-  if (!names.length) throw new Error('Aucun modèle texte disponible pour cette clé.');
+  const key = $('#key').value.trim() || cfg.key; if (!key) throw new Error('Collez d\'abord votre clé.');
+  let res; try { res = await fetch(BASE + 'models?pageSize=200&key=' + encodeURIComponent(key)); } catch (e2) { throw new Error('Connexion impossible.'); }
+  const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(explain(res.status, data, 'text'));
+  const names = (data.models || []).map((m) => String(m.name).replace(/^models\//, '')).filter((n) => /^gemini-/.test(n) && !/(tts|embedding|live|transcribe|translate)/.test(n));
+  if (!names.length) throw new Error('Aucun modèle trouvé pour cette clé.');
   const sel = $('#modelList'); sel.textContent = '';
-  const o0 = document.createElement('option'); o0.textContent = '— choisir un modèle —'; o0.value = ''; sel.append(o0);
+  const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '— choisir : texte → champ « script », omni → champ « vidéo » —'; sel.append(o0);
   names.forEach((n) => { const o = document.createElement('option'); o.value = n; o.textContent = n; sel.append(o); });
-  sel.style.display = ''; sel.onchange = () => { if (sel.value) $('#model').value = sel.value; };
+  sel.style.display = ''; sel.onchange = () => { if (!sel.value) return; (/omni|veo/.test(sel.value) ? $('#vmodel') : $('#model')).value = sel.value; };
 }));
 
-// ---------- Export ----------
-$('#copyAll').addEventListener('click', () => current && copy(asText(current)));
-$('#dl').addEventListener('click', () => {
-  if (!current) return;
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([asText(current)], { type: 'text/plain;charset=utf-8' }));
-  a.download = (current.topic || 'short').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) + '.txt';
-  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-});
-
-showKeyForm(); renderHist();
+showCfg(); renderHist();
 </script>
 </body>
 </html>
