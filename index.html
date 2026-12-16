@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://generativelanguage.googleapis.com https://api.anthropic.com; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Générateur de shorts</title>
+<style>
+:root{--bg:#0b1220;--card:#121a2b;--line:#23304a;--txt:#e8eefc;--mut:#93a3c4;--mint:#6ee7b7;--bad:#fb7185;--warn:#fbbf24}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:820px;margin:0 auto;padding:16px 14px 80px}
+h1{font-size:22px;margin:8px 0 2px}
+h2{font-size:16px;margin:0 0 10px;display:flex;align-items:center;gap:10px}
+.sub{color:var(--mut);margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
+.num{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--mint);color:#05241a;font-weight:800}
+label{display:block;color:var(--mut);font-size:13px;margin:10px 0 4px}
+input,select,textarea{width:100%;background:#0d1526;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:9px;font:inherit}
+textarea{min-height:70px;resize:vertical}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:560px){.row{grid-template-columns:1fr}}
+button{background:var(--mint);color:#05241a;border:0;border-radius:10px;padding:10px 14px;font-weight:700;cursor:pointer;font:inherit;font-weight:700}
+button.ghost{background:transparent;color:var(--txt);border:1px solid var(--line)}
+button.small{padding:4px 10px;font-size:13px}
+button:disabled{opacity:.5;cursor:wait}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.small{font-size:13px;color:var(--mut)}
+.block{border-top:1px solid var(--line);padding:10px 0}
+.block:first-child{border-top:0}
+.head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
+.head b{color:var(--mint)}
+.txt{white-space:pre-wrap;word-break:break-word}
+.vis{color:var(--mut);font-style:italic}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;border:1px solid var(--line);color:var(--mut)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{background:#0d1526;border:1px solid var(--line);border-radius:99px;padding:5px 11px;color:var(--txt);cursor:pointer;font-size:13px;font-weight:400}
+.chip:hover{border-color:var(--mint)}
+#err{color:var(--bad);margin-top:10px}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#0d1526;border:1px solid var(--mint);padding:9px 14px;border-radius:10px;display:none}
+details summary{cursor:pointer;color:var(--mut)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Générateur de shorts</h1>
+  <p class="sub">Tapez un thème : vous obtenez le script par scènes, le titre, la description et les hashtags, prêts à copier. Rien n'est publié.</p>
+
+  <section class="card">
+    <h2><span class="num">1</span> Votre clé API</h2>
+    <div class="row">
+      <div><label>Fournisseur d'IA</label>
+        <select id="provider"><option value="gemini">Google Gemini (clé gratuite possible)</option><option value="claude">Anthropic Claude</option></select></div>
+      <div><label>Modèle</label><input id="model" autocomplete="off" spellcheck="false"></div>
+    </div>
+    <label>Clé API</label><input id="key" type="password" autocomplete="off" placeholder="collez votre clé ici">
+    <div class="bar">
+      <button id="saveKey">Enregistrer</button>
+      <button class="ghost" id="listModels">Lister les modèles Gemini</button>
+      <button class="ghost" id="clearKey">Effacer la clé</button>
+    </div>
+    <select id="modelList" style="display:none;margin-top:10px"></select>
+    <p class="small">La clé reste dans ce navigateur (stockage local) et n'est envoyée qu'à Google ou Anthropic. Ne l'enregistrez pas sur un ordinateur partagé.</p>
+  </section>
+
+  <section class="card">
+    <h2><span class="num">2</span> Votre short</h2>
+    <label>Thème (laissez vide pour qu'on vous surprenne)</label>
+    <textarea id="theme" placeholder="Ex : pourquoi les poulpes ont trois cœurs"></textarea>
+    <div class="row">
+      <div><label>Niche / ligne éditoriale</label><input id="niche" value="Faits surprenants et culture générale"></div>
+      <div><label>Ton</label><input id="tone" value="dynamique, accrocheur, clair, sans jargon"></div>
+    </div>
+    <div class="row">
+      <div><label>Langue de la narration</label><input id="language" value="français"></div>
+      <div><label>Durée visée</label><select id="duration"><option value="30">30 secondes</option><option value="45" selected>45 secondes</option><option value="60">60 secondes</option></select></div>
+    </div>
+    <div class="bar">
+      <button id="gen">Générer un short</button>
+      <button class="ghost" id="ideas">20 idées de sujets</button>
+    </div>
+    <div id="err"></div>
+    <div id="ideasBox" style="margin-top:12px"></div>
+  </section>
+
+  <section class="card" id="resCard" style="display:none">
+    <h2>🎬 Résultat <span class="pill" id="meta"></span></h2>
+    <div id="res"></div>
+    <div class="bar"><button id="copyAll">Tout copier</button><button class="ghost" id="dl">Télécharger .txt</button></div>
+  </section>
+
+  <section class="card">
+    <h2>🕘 Historique <span class="small">(sur cet appareil)</span></h2>
+    <div id="hist" class="small">Aucun short pour l'instant.</div>
+    <div class="bar"><button class="ghost small" id="clearHist">Vider l'historique</button></div>
+  </section>
+</main>
+<div id="toast"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const store = {
+  get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast('Stockage local indisponible'); } },
+};
+const DEFAULTS = { provider: 'gemini', keys: { gemini: '', claude: '' }, models: { gemini: 'gemini-2.5-flash', claude: 'claude-sonnet-5-5' } };
+let cfg = Object.assign({}, DEFAULTS, store.get('sg_cfg', {}));
+cfg.keys = Object.assign({}, DEFAULTS.keys, cfg.keys);
+cfg.models = Object.assign({}, DEFAULTS.models, cfg.models);
+let current = null;
+
+function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => (t.style.display = 'none'), 2500); }
+function showKeyForm() { $('#provider').value = cfg.provider; $('#key').value = cfg.keys[cfg.provider]; $('#model').value = cfg.models[cfg.provider]; $('#listModels').style.display = cfg.provider === 'gemini' ? '' : 'none'; $('#modelList').style.display = 'none'; }
+function copy(text) {
+  const done = () => toast('Copié ✓');
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, () => fallback());
+  else fallback();
+  function fallback() { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e) { toast('Copie impossible'); } ta.remove(); }
+}
+
+// ---------- Appel IA ----------
+function explain(status, data, provider) {
+  const msg = (data && ((data.error && (data.error.message || data.error)) || data.message)) || '';
+  if (status === 429) return 'Quota atteint : attendez une minute puis réessayez.';
+  if (status === 404) return 'Modèle introuvable : changez le nom du modèle' + (provider === 'gemini' ? ' (bouton « Lister les modèles »).' : '.');
+  if (status === 401 || status === 403 || /api key/i.test(String(msg))) return 'Clé refusée : vérifiez-la (et qu\'elle est bien activée).';
+  return ('Erreur ' + status + ' : ' + String(msg)).slice(0, 250);
+}
+async function callLLM(system, user, maxTokens) {
+  const key = cfg.keys[cfg.provider];
+  if (!key) throw new Error('Ajoutez d\'abord votre clé API (étape 1).');
+  const model = cfg.models[cfg.provider];
+  let res;
+  try {
+    if (cfg.provider === 'gemini') {
+      res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key), {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: { responseMimeType: 'application/json', temperature: 1, maxOutputTokens: 8192 } }),
+      });
+    } else {
+      res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+        body: JSON.stringify({ model: model, max_tokens: maxTokens, system: system, messages: [{ role: 'user', content: user }] }),
+      });
+    }
+  } catch (e) {
+    throw new Error('Connexion impossible (réseau ou bloqueur de publicités ?).');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(explain(res.status, data, cfg.provider));
+  if (cfg.provider === 'gemini') {
+    const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+    const t = parts.filter((p) => !p.thought).map((p) => p.text || '').join('');
+    if (!t) throw new Error('Réponse vide du modèle (contenu bloqué ou modèle inadapté). Réessayez.');
+    return t;
+  }
+  return (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+}
+function extractJson(text) {
+  const s = String(text); const a = s.indexOf('{'); const b = s.lastIndexOf('}');
+  if (a < 0 || b <= a) throw new Error('Réponse illisible : réessayez.');
+  try { return JSON.parse(s.slice(a, b + 1)); } catch (e) { throw new Error('Réponse mal formée : réessayez.'); }
+}
+
+// ---------- Génération ----------
+const words = (s) => (String(s).trim().match(/\S+/g) || []).length;
+function buildPrompt() {
+  const dur = Number($('#duration').value);
+  const target = Math.round(dur * 2.5);
+  const recent = (store.get('sg_hist', [])).slice(0, 40).map((h) => h.result.topic).filter(Boolean);
+  const theme = $('#theme').value.trim();
+  const system = 'Tu écris des shorts verticaux (YouTube Shorts / TikTok / Reels). Réponds UNIQUEMENT par un objet JSON valide, sans texte autour.';
+  const user =
+    'Niche : ' + $('#niche').value + '\nLangue de la narration : ' + $('#language').value + '\nTon : ' + $('#tone').value + '\nDurée visée : ' + dur + ' secondes (environ ' + target + ' mots de narration au total)\n' +
+    (theme ? 'Thème demandé : ' + theme + '\n' : 'Thème : choisis toi-même un sujet original dans la niche.\n') +
+    '\nSujets déjà traités (ne PAS répéter) :\n' + (recent.map((t) => '- ' + t).join('\n') || '(aucun)') + '\n\n' +
+    'Règles de fond : uniquement des faits que tu sais exacts. Si un chiffre est incertain, ne l\'invente pas. Pas de conseil médical/financier/juridique présenté comme certain.\n\n' +
+    'Format JSON :\n{"topic":"sujet en 6 mots max","title":"titre accrocheur, 80 caractères max, sans hashtag",' +
+    '"scenes":[{"narration":"texte parlé de la scène","visual":"description visuelle EN ANGLAIS pour un générateur d\'images, style cohérent, vertical, sans texte ni personnage réel"}],' +
+    '"description":"2-3 phrases + une question pour déclencher les commentaires","hashtags":["5 maximum, sans #"]}\n' +
+    'Entre 5 et 7 scènes. La 1re scène est un hook (question ou promesse). La dernière invite à commenter ou à s\'abonner.';
+  return { system, user };
+}
+function normalize(raw) {
+  if (!raw || !Array.isArray(raw.scenes)) throw new Error('Résultat incomplet : réessayez.');
+  const scenes = raw.scenes.slice(0, 10).map((s) => ({ narration: String((s && s.narration) || '').trim(), visual: String((s && s.visual) || '').trim() })).filter((s) => s.narration);
+  if (scenes.length < 3) throw new Error('Résultat incomplet : réessayez.');
+  return {
+    topic: String(raw.topic || '').slice(0, 80), title: String(raw.title || 'Sans titre').slice(0, 100), scenes,
+    description: String(raw.description || ''),
+    hashtags: (Array.isArray(raw.hashtags) ? raw.hashtags : []).map((h) => String(h).replace(/[^\p{L}\p{N}_]/gu, '')).filter(Boolean).slice(0, 8),
+  };
+}
+const fullNarration = (r) => r.scenes.map((s) => s.narration).join(' ');
+const hashtagLine = (r) => r.hashtags.map((h) => '#' + h).join(' ');
+function asText(r) {
+  return r.title + '\n\n' + r.scenes.map((s, i) => 'Scène ' + (i + 1) + '\nNarration : ' + s.narration + '\nVisuel : ' + s.visual).join('\n\n') + '\n\nDescription :\n' + r.description + '\n\n' + hashtagLine(r) + '\n';
+}
+
+function block(label, text, cls) {
+  const d = document.createElement('div'); d.className = 'block';
+  const h = document.createElement('div'); h.className = 'head';
+  const b = document.createElement('b'); b.textContent = label;
+  const btn = document.createElement('button'); btn.className = 'ghost small'; btn.textContent = 'Copier'; btn.addEventListener('click', () => copy(text));
+  h.append(b, btn);
+  const p = document.createElement('div'); p.className = 'txt ' + (cls || ''); p.textContent = text;
+  d.append(h, p);
+  return d;
+}
+function render(r) {
+  current = r;
+  const box = $('#res'); box.textContent = '';
+  box.append(block('Titre', r.title));
+  r.scenes.forEach((s, i) => {
+    const d = block('Scène ' + (i + 1), s.narration);
+    if (s.visual) {
+      const v = document.createElement('div'); v.className = 'txt vis small'; v.textContent = 'Visuel : ' + s.visual;
+      const c = document.createElement('button'); c.className = 'ghost small'; c.style.marginTop = '4px'; c.textContent = 'Copier le visuel'; c.addEventListener('click', () => copy(s.visual));
+      d.append(v, c);
+    }
+    box.append(d);
+  });
+  box.append(block('Narration complète', fullNarration(r)));
+  box.append(block('Description', r.description));
+  box.append(block('Hashtags', hashtagLine(r)));
+  const w = words(fullNarration(r));
+  $('#meta').textContent = w + ' mots ≈ ' + Math.round(w / 2.5) + ' s';
+  $('#resCard').style.display = '';
+  $('#resCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+async function run(btn, fn) {
+  $('#err').textContent = '';
+  btn.disabled = true; const old = btn.textContent; btn.textContent = 'Un instant…';
+  try { await fn(); } catch (e) { $('#err').textContent = '⚠️ ' + e.message; } finally { btn.disabled = false; btn.textContent = old; }
+}
+
+$('#gen').addEventListener('click', (e) => run(e.target, async () => {
+  const p = buildPrompt();
+  const r = normalize(extractJson(await callLLM(p.system, p.user, 2500)));
+  render(r);
+  const hist = store.get('sg_hist', []); hist.unshift({ id: Date.now(), ts: new Date().toISOString(), result: r });
+  store.set('sg_hist', hist.slice(0, 30)); renderHist();
+}));
+$('#ideas').addEventListener('click', (e) => run(e.target, async () => {
+  const recent = store.get('sg_hist', []).slice(0, 40).map((h) => h.result.topic).filter(Boolean);
+  const out = extractJson(await callLLM('Tu proposes des idées de shorts. Réponds UNIQUEMENT par un objet JSON valide.',
+    'Niche : ' + $('#niche').value + '\nLangue : ' + $('#language').value + '\nDéjà traités (à éviter) : ' + (recent.join(' ; ') || 'aucun') + '\nDonne 20 sujets précis, variés et accrocheurs (une phrase courte chacun, uniquement des faits vérifiables).\nFormat : {"ideas":["..."]}', 1500));
+  const list = (Array.isArray(out.ideas) ? out.ideas : []).map((x) => String(x).slice(0, 140)).filter(Boolean).slice(0, 20);
+  if (!list.length) throw new Error('Aucune idée reçue : réessayez.');
+  const box = $('#ideasBox'); box.textContent = '';
+  const chips = document.createElement('div'); chips.className = 'chips';
+  list.forEach((t) => { const c = document.createElement('button'); c.className = 'chip'; c.textContent = t; c.addEventListener('click', () => { $('#theme').value = t; window.scrollTo({ top: 0, behavior: 'smooth' }); toast('Thème choisi'); }); chips.append(c); });
+  const hint = document.createElement('div'); hint.className = 'small'; hint.textContent = 'Touchez une idée pour la mettre dans le thème :';
+  box.append(hint, chips);
+}));
+
+// ---------- Historique ----------
+function renderHist() {
+  const hist = store.get('sg_hist', []); const box = $('#hist'); box.textContent = '';
+  if (!hist.length) { box.textContent = 'Aucun short pour l\'instant.'; return; }
+  hist.forEach((h) => {
+    const row = document.createElement('div'); row.className = 'block';
+    const head = document.createElement('div'); head.className = 'head';
+    const t = document.createElement('span'); t.textContent = h.result.title;
+    const bar = document.createElement('span');
+    const open = document.createElement('button'); open.className = 'ghost small'; open.textContent = 'Ouvrir'; open.addEventListener('click', () => render(h.result));
+    const del = document.createElement('button'); del.className = 'ghost small'; del.style.marginLeft = '6px'; del.textContent = '✕'; del.setAttribute('aria-label', 'Supprimer'); del.addEventListener('click', () => { store.set('sg_hist', store.get('sg_hist', []).filter((x) => x.id !== h.id)); renderHist(); });
+    bar.append(open, del); head.append(t, bar);
+    const d = document.createElement('div'); d.className = 'small'; d.textContent = new Date(h.ts).toLocaleString();
+    row.append(head, d); box.append(row);
+  });
+}
+$('#clearHist').addEventListener('click', () => { if (confirm('Vider tout l\'historique ?')) { store.set('sg_hist', []); renderHist(); } });
+
+// ---------- Clé / modèle ----------
+$('#provider').addEventListener('change', () => { cfg.provider = $('#provider').value; store.set('sg_cfg', cfg); showKeyForm(); });
+$('#saveKey').addEventListener('click', () => {
+  const k = $('#key').value.trim();
+  if (/\s/.test(k)) return toast('La clé ne doit pas contenir d\'espace');
+  cfg.provider = $('#provider').value; cfg.keys[cfg.provider] = k; cfg.models[cfg.provider] = $('#model').value.trim() || DEFAULTS.models[cfg.provider];
+  store.set('sg_cfg', cfg); toast('Enregistré ✓');
+});
+$('#clearKey').addEventListener('click', () => { cfg.keys[$('#provider').value] = ''; store.set('sg_cfg', cfg); $('#key').value = ''; toast('Clé effacée'); });
+$('#listModels').addEventListener('click', (e) => run(e.target, async () => {
+  const key = $('#key').value.trim() || cfg.keys.gemini;
+  if (!key) throw new Error('Collez d\'abord votre clé Gemini.');
+  let res; try { res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=' + encodeURIComponent(key)); } catch (e2) { throw new Error('Connexion impossible.'); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(explain(res.status, data, 'gemini'));
+  const names = (data.models || []).filter((m) => (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0).map((m) => String(m.name).replace(/^models\//, '')).filter((n) => /^gemini-/.test(n) && !/(tts|image|live|embedding|audio|transcribe|translate|omni)/.test(n));
+  if (!names.length) throw new Error('Aucun modèle texte disponible pour cette clé.');
+  const sel = $('#modelList'); sel.textContent = '';
+  const o0 = document.createElement('option'); o0.textContent = '— choisir un modèle —'; o0.value = ''; sel.append(o0);
+  names.forEach((n) => { const o = document.createElement('option'); o.value = n; o.textContent = n; sel.append(o); });
+  sel.style.display = ''; sel.onchange = () => { if (sel.value) $('#model').value = sel.value; };
+}));
+
+// ---------- Export ----------
+$('#copyAll').addEventListener('click', () => current && copy(asText(current)));
+$('#dl').addEventListener('click', () => {
+  if (!current) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([asText(current)], { type: 'text/plain;charset=utf-8' }));
+  a.download = (current.topic || 'short').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) + '.txt';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});
+
+showKeyForm(); renderHist();
+</script>
+</body>
+</html>
